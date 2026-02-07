@@ -100,3 +100,99 @@ If you have questions, add an issue in the repo or include contact info here.
 
 Notes / assumptions:
 - This README was generated based on the presence of `main.py` and `pyproject.toml` in the repository. The example usage assumes you will provide a valid `GEMINI_API_KEY`.
+
+## API Endpoints
+
+This project exposes a small JSON API under the `/api/` prefix (see `gemini/urls.py` -> includes `apis.urls`). The endpoints are implemented in `apis/views.py` and routed in `apis/urls.py`.
+
+Base path: `/api/`
+
+1) Generate text response
+
+- URL: `/api/generate/`
+- Method: POST
+- CSRF: endpoint is decorated with `@csrf_exempt` (no CSRF token required)
+- Request JSON body:
+
+```json
+{
+	"prompt": "Explain how AI works in a few words"
+}
+```
+
+- Response JSON (success):
+
+```json
+{
+	"response": "<generated text>",
+	"id": 1,
+	"prompt": "Explain how AI works in a few words"
+}
+```
+
+- Side effects:
+	- Saves a `Question` record to the database (`apis/models.py`) with `prompt` and `response` fields.
+	- The view uses the `google.genai` client to call `client.models.generate_content(...)`. The API key is read from the `GEMINI_API_KEY` environment variable.
+
+- Implemented in: `apis/views.py` (function `generate_reponse`) and routed in `apis/urls.py`.
+
+Example curl (run from repo root, ensure `.env` is loaded into the environment or set `GEMINI_API_KEY`):
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/generate/ \
+	-H "Content-Type: application/json" \
+	-d '{"prompt": "Explain how AI works in a few words"}'
+```
+
+2) Generate image
+
+- URL: `/api/image/`
+- Method: POST
+- CSRF: endpoint is decorated with `@csrf_exempt`
+- Request JSON body:
+
+```json
+{
+	"prompt": "A sunset over the mountains, oil painting"
+}
+```
+
+- Behavior & response:
+	- Calls `client.models.generate_content(...)` with an image-capable model (see `apis/views.py`).
+	- The view iterates `response.parts` and, when inline image data is available, saves it to `generated_image.png` in the project root via Pillow's `image.save(...)`.
+	- Returns a JSON representation of the raw `response` object:
+
+```json
+{ "response": "<stringified response>" }
+```
+
+- Implemented in: `apis/views.py` (function `generate_image`) and routed in `apis/urls.py`.
+
+Notes about file locations
+- URL routing: `gemini/urls.py` includes `apis.urls` at `path('api/', include('apis.urls'))`.
+- API routes: `apis/urls.py` defines `path('generate/', generate_reponse...)` and `path('image/', generate_image...)`.
+- Views: `apis/views.py` contains the request handlers and uses `google.genai`.
+- Model: `apis/models.py` contains `Question` with fields `prompt` and `response`.
+
+Running locally
+- Create and activate a venv and install dependencies (see Installation above).
+- Create and apply migrations for the Django models:
+
+```bash
+python manage.py makemigrations
+python manage.py migrate
+```
+
+- Run the development server:
+
+```bash
+python manage.py runserver
+```
+
+- Then POST to the endpoints (examples above). The server will listen by default on `http://127.0.0.1:8000/`.
+
+Security and cautions
+- The views are CSRF-exempt and accept POST bodies directly; do not expose this server to untrusted networks without adding authentication and proper CSRF/CORS protections.
+- The `.env` file holds your `GEMINI_API_KEY`; do not commit it. Ensure `.gitignore` includes `.env`.
+- The image endpoint saves `generated_image.png` to disk — consider changing the save path or returning images as encoded data if you need more robust handling.
+
