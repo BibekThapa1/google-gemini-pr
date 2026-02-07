@@ -35,3 +35,26 @@ def generate_reponse(request: HttpRequest) -> JsonResponse:
 
         return JsonResponse({"response": response.text, "id": question.id, "prompt": question.prompt})
         # return JsonResponse({"response": "This is a dummy response", "id": 1, "prompt": prompt})
+
+
+@csrf_exempt
+def generate_image(request: HttpRequest) -> JsonResponse:
+    if request.method == "POST":
+        data = json.loads(request.body)
+        prompt = data.get("prompt", "")
+
+        print(f"Received image generation prompt: {prompt}")
+        response = client.models.generate_content(
+            model="gemini-2.5-flash-image",
+            contents=[prompt],
+        )
+
+        for part in response.parts:
+            if part.text is not None:
+                print(part.text)
+            elif part.inline_data is not None:
+                image = part.as_image()
+                image.save("generated_image.png")
+
+        print(response)
+        return JsonResponse({"response":str(response)})
